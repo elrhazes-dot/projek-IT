@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J.A.R.V.I.S. English HUD v2.3 — Stark Industries</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #040b14;
+      --panel-bg: rgba(7, 20, 36, 0.84);
+      --cyan-neon: #00f0ff;
+      --cyan-dim: rgba(0, 240, 255, 0.24);
+      --gold-neon: #ffb703;
+      --red-alert: #ff3b5c;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+    input, textarea, select, .selectable { user-select: text; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at 50% 42%, #0a223d 0%, #040b14 68%, #02060c 100%);
+      color: #e2f5ff;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .bg-grid {
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(0, 240, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 240, 255, 0.045) 1px, transparent 1px);
+      background-size: 42px 42px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .font-orbitron { font-family: 'Orbitron', sans-serif; }
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+
+    #hud-scaler {
+      position: relative;
+      z-index: 1;
+      width: 1560px;
+      height: 850px;
+      transform-origin: top left;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .hud-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--cyan-dim);
+      box-shadow: 0 0 22px rgba(0, 240, 255, 0.08), inset 0 0 18px rgba(0, 240, 255, 0.04);
+      backdrop-filter: blur(10px);
+      border-radius: 12px;
+      position: relative;
+    }
+
+    .hud-panel::before, .hud-panel::after {
+      content: "";
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-color: var(--cyan-neon);
+      border-style: solid;
+      pointer-events: none;
+    }
+    .hud-panel::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-top-left-radius: 10px; }
+    .hud-panel::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; border-bottom-right-radius: 10px; }
+
+    /* Arc Reactor Core */
+    .core-wrapper {
+      position: relative;
+      width: 256px;
+      height: 256px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.25s ease;
+    }
+    .core-wrapper:hover { transform: scale(1.03); }
+    .core-wrapper:active { transform: scale(0.98); }
+
+    .ring {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      transition: border-color 0.35s ease, box-shadow 0.35s ease;
+    }
+    .ring-outer {
+      width: 248px;
+      height: 248px;
+      border: 2px dashed rgba(0, 240, 255, 0.55);
+      animation: spinCW 24s linear infinite;
+    }
+    .ring-mid {
+      width: 206px;
+      height: 206px;
+      border: 4px solid transparent;
+      border-top-color: #00f0ff;
+      border-bottom-color: #00f0ff;
+      border-left-color: rgba(0, 240, 255, 0.22);
+      border-right-color: rgba(0, 240, 255, 0.22);
+      animation: spinCCW 11s linear infinite;
+    }
+    .ring-inner {
+      width: 164px;
+      height: 164px;
+      border: 2px dotted rgba(255, 183, 3, 0.72);
+      animation: spinCW 8s linear infinite;
+    }
+    .core-center {
+      width: 124px;
+      height: 124px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(0, 240, 255, 0.35) 0%, rgba(4, 24, 46, 0.92) 72%);
+      border: 2px solid #00f0ff;
+      box-shadow: 0 0 28px rgba(0, 240, 255, 0.5), inset 0 0 20px rgba(0, 240, 255, 0.4);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      transition: all 0.3s ease;
+    }
+
+    /* Core State Variants */
+    .state-listening .ring-outer { border-color: rgba(255, 59, 92, 0.8); animation-duration: 7s; }
+    .state-listening .ring-mid { border-top-color: #ff3b5c; border-bottom-color: #ff3b5c; animation-duration: 3.5s; }
+    .state-listening .core-center {
+      border-color: #ff3b5c;
+      background: radial-gradient(circle, rgba(255, 59, 92, 0.42) 0%, rgba(35, 8, 18, 0.94) 72%);
+      box-shadow: 0 0 36px rgba(255, 59, 92, 0.75), inset 0 0 22px rgba(255, 59, 92, 0.5);
+      animation: pulseBeat 1s ease-in-out infinite;
+    }
+
+    .state-thinking .ring-outer,
+    .state-thinking .ring-mid,
+    .state-thinking .ring-inner { animation-duration: 1.6s; }
+    .state-thinking .core-center {
+      border-color: #ffb703;
+      box-shadow: 0 0 34px rgba(255, 183, 3, 0.7), inset 0 0 22px rgba(255, 183, 3, 0.45);
+    }
+
+    .state-speaking .ring-mid { border-top-color: #ffb703; border-bottom-color: #00f0ff; animation-duration: 4s; }
+    .state-speaking .core-center {
+      border-color: #ffb703;
+      background: radial-gradient(circle, rgba(255, 183, 3, 0.36) 0%, rgba(12, 26, 44, 0.94) 72%);
+      box-shadow: 0 0 38px rgba(255, 183, 3, 0.75), inset 0 0 24px rgba(0, 240, 255, 0.5);
+      animation: pulseBeat 0.65s ease-in-out infinite;
+    }
+
+    @keyframes spinCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes spinCCW { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+    @keyframes pulseBeat {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.25); }
+    ::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, 0.35); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(0, 240, 255, 0.65); }
+
+    .protocol-card {
+      background: rgba(8, 25, 45, 0.7);
+      border: 1px solid rgba(0, 240, 255, 0.16);
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    .protocol-card:hover {
+      border-color: rgba(0, 240, 255, 0.55);
+      background: rgba(12, 36, 62, 0.9);
+      transform: translateX(2px);
+    }
+    .protocol-card.active {
+      border-color: #00f0ff;
+      background: linear-gradient(90deg, rgba(0, 240, 255, 0.18), rgba(8, 25, 45, 0.85));
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.2);
+    }
+
+    /* Toast */
+    #toast-container {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .hud-toast {
+      background: rgba(5, 19, 36, 0.95);
+      border: 1px solid #00f0ff;
+      color: #e2f5ff;
+      padding: 8px 18px;
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.35);
+      animation: fadeSlideDown 0.25s ease;
+    }
+    @keyframes fadeSlideDown {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div id="toast-container"></div>
+
+  <div id="hud-scaler">
+    <!-- TOP HEADER -->
+    <header class="hud-panel px-4 py-2.5 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-full border-2 border-cyan-400 flex items-center justify-center bg-cyan-950/60 shadow-[0_0_15px_rgba(0,240,255,0.4)]">
+          <div class="w-4 h-4 rounded-full bg-cyan-300 animate-pulse"></div>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-orbitron font-black text-lg tracking-wider text-cyan-300">J.A.R.V.I.S.</span>
+            <span class="font-orbitron font-bold text-sm tracking-widest text-amber-400">ENGLISH HUD</span>
+            <span class="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300">v2.3</span>
+          </div>
+          <div class="font-mono-tech text-[11px] text-cyan-300/80 flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span>NEURAL LINK ACTIVE</span>
+            <span>•</span>
+            <span id="hud-level">LVL 1 • 0 XP</span>
+            <span>•</span>
+            <span id="hud-turns">SESSION: 0 TURNS</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Telemetry & Clock -->
+      <div class="flex items-center gap-4 bg-slate-950/70 border border-cyan-500/25 rounded-lg px-4 py-1.5">
+        <div class="text-right border-r border-cyan-500/20 pr-3">
+          <div class="font-orbitron text-[11px] text-amber-300 font-bold">MK-VII • PAK IMAN</div>
+          <div class="font-mono-tech text-[10px] text-cyan-400/80">CIMAHI // WEST JAVA</div>
+        </div>
+        <div class="text-center border-r border-cyan-500/20 pr-3">
+          <div id="hud-clock" class="font-orbitron text-lg font-bold text-white tracking-wider">00:00:00 WIB</div>
+          <div id="hud-date" class="font-mono-tech text-[10px] text-cyan-300/80 uppercase">LOADING TELEMETRY...</div>
+        </div>
+        <div class="font-mono-tech text-[11px]">
+          <div class="text-cyan-400">MODE: <span id="hud-mode-label" class="text-amber-300 font-bold">DAILY SMALL TALK</span></div>
+          <div id="hud-mic-perm-status" class="text-emerald-400">MIC STREAM: PERSISTENT READY</div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex items-center gap-2">
+        <!-- Accent Toggle -->
+        <div class="flex items-center bg-slate-950/80 border border-cyan-500/30 rounded-lg p-0.5 font-mono-tech text-xs">
+          <button type="button" id="btn-accent-uk" onclick="setAccent('UK')" class="px-2.5 py-1 rounded bg-cyan-500 text-slate-950 font-bold transition">UK</button>
+          <button type="button" id="btn-accent-us" onclick="setAccent('US')" class="px-2.5 py-1 rounded text-cyan-300 hover:text-white transition">US</button>
+        </div>
+
+        <!-- Speed -->
+        <select id="voice-speed" onchange="updateVoiceSpeed()" class="bg-slate-950/85 border border-cyan-500/30 rounded-lg px-2 py-1.5 font-mono-tech text-xs text-cyan-200 outline-none">
+          <option value="0.85">SPD: 0.85x</option>
+          <option value="1.0" selected>SPD: 1.0x</option>
+          <option value="1.15">SPD: 1.15x</option>
+        </select>
+
+        <!-- Scale Controls -->
+        <div class="flex items-center bg-slate-950/80 border border-cyan-500/30 rounded-lg px-1.5 py-1 font-mono-tech text-xs gap-1">
+          <button type="button" onclick="adjustScale(-0.05)" class="px-1.5 text-cyan-300 hover:text-white font-bold">-</button>
+          <button type="button" onclick="adjustScale(0)" class="px-1.5 text-amber-300 hover:text-white">Auto</button>
+          <button type="button" onclick="adjustScale(0.05)" class="px-1.5 text-cyan-300 hover:text-white font-bold">+</button>
+        </div>
+
+        <!-- Backup Data -->
+        <button type="button" onclick="exportBackupData()" title="Export Session Backup (.json)" class="bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/35 text-cyan-200 px-2.5 py-1.5 rounded-lg font-mono-tech text-xs flex items-center gap-1.5 transition">
+          <span>💾</span><span>Data</span>
+        </button>
+
+        <!-- Settings Modal Trigger -->
+        <button type="button" onclick="openConfigModal()" class="bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-300 px-3 py-1.5 rounded-lg font-mono-tech text-xs font-bold flex items-center gap-1.5 shadow-[0_0_12px_rgba(255,183,3,0.2)] transition">
+          <span>⚙️</span><span>API &amp; Voice</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN 3-COLUMN WORKSPACE -->
+    <main class="grid grid-cols-12 gap-3 flex-1 min-h-0">
+      <!-- LEFT PANEL: PROTOCOLS -->
+      <section class="col-span-3 hud-panel p-3.5 flex flex-col justify-between min-h-0">
+        <div class="flex flex-col min-h-0">
+          <div class="flex items-center justify-between border-b border-cyan-500/25 pb-2 mb-2.5">
+            <span class="font-orbitron text-xs font-bold tracking-wider text-cyan-300">TRAINING PROTOCOLS</span>
+            <span class="font-mono-tech text-[10px] text-cyan-400/75">6 MODULES</span>
+          </div>
+
+          <div id="protocol-list" class="flex flex-col gap-2 overflow-y-auto pr-1">
+            <div onclick="selectProtocol('Daily Small Talk', this)" class="protocol-card active rounded-lg p-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-white">💬 Daily Small Talk</span>
+                <span class="font-mono-tech text-[9px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300">CASUAL</span>
+              </div>
+              <p class="text-[11px] text-slate-300 mt-1">Natural everyday conversations, routines &amp; hobbies.</p>
+            </div>
+
+            <div onclick="selectProtocol('Job Interview', this)" class="protocol-card rounded-lg p-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-white">💼 Job Interview</span>
+                <span class="font-mono-tech text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">PRO</span>
+              </div>
+              <p class="text-[11px] text-slate-300 mt-1">Professional self-introduction &amp; behavioral Q&amp;A.</p>
+            </div>
+
+            <div onclick="selectProtocol('Classroom & Teaching', this)" class="protocol-card rounded-lg p-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-white">🎓 Classroom &amp; Teaching</span>
+                <span class="font-mono-tech text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">EDUCATOR</span>
+              </div>
+              <p class="text-[11px] text-slate-300 mt-1">English phrases for teaching students &amp; presentations.</p>
+            </div>
+
+            <div onclick="selectProtocol('Debate & Opinions', this)" class="protocol-card rounded-lg p-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-white">⚡ Debate &amp; Opinions</span>
+                <span class="font-mono-tech text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300">LOGIC</span>
+              </div>
+              <p class="text-[11px] text-slate-300 mt-1">Discuss technology, AI, education &amp; express opinions.</p>
+            </div>
+
+            <div onclick="selectProtocol('Vocabulary & Idioms', this)" class="protocol-card rounded-lg p-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-white">💡 Vocabulary &amp; Idioms</span>
+                <span class="font-mono-tech text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">5 WORDS</span>
+              </div>
+              <p class="text-[11px] text-slate-300 mt-1">Learn high-impact idioms and practice them in sentences.</p>
+            </div>
+
+            <div onclick="selectProtocol('Stark PC Briefing', this)" class="protocol-card rounded-lg p-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-white">🤖 Stark PC Briefing</span>
+                <span class="font-mono-tech text-[9px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300">ASSISTANT</span>
+              </div>
+              <p class="text-[11px] text-slate-300 mt-1">Personal AI assistant mode: productivity, tech &amp; ideas.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- QUICK PROTOCOLS -->
+        <div class="border-t border-cyan-500/25 pt-2.5 mt-2">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-orbitron text-[11px] font-bold text-amber-300">⚡ QUICK PROTOCOLS</span>
+            <span class="font-mono-tech text-[9px] text-cyan-400">1-CLICK</span>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <button type="button" onclick="runQuickPrompt('Give me a Stark Industries morning briefing and ask me one warm-up English question about my teaching day in Cimahi.')" class="w-full text-left px-2.5 py-1.5 rounded bg-slate-900/90 hover:bg-cyan-950/70 border border-cyan-500/25 text-xs text-cyan-100 flex items-center justify-between transition">
+              <span>🌅 Stark Daily Briefing</span>
+              <span class="font-mono-tech text-[10px] text-cyan-400">RUN →</span>
+            </button>
+            <button type="button" onclick="runQuickPrompt('Give me a quick 1-question English grammar challenge and wait for my answer.')" class="w-full text-left px-2.5 py-1.5 rounded bg-slate-900/90 hover:bg-cyan-950/70 border border-cyan-500/25 text-xs text-cyan-100 flex items-center justify-between transition">
+              <span>🎯 Quick Grammar Test</span>
+              <span class="font-mono-tech text-[10px] text-cyan-400">RUN →</span>
+            </button>
+            <button type="button" onclick="runQuickPrompt('Teach me 3 natural native English idioms for daily conversation with examples, then ask me to make 1 sentence using one of them.')" class="w-full text-left px-2.5 py-1.5 rounded bg-slate-900/90 hover:bg-cyan-950/70 border border-cyan-500/25 text-xs text-cyan-100 flex items-center justify-between transition">
+              <span>💡 3 Native Idioms</span>
+              <span class="font-mono-tech text-[10px] text-cyan-400">RUN →</span>
+            </button>
+            <button type="button" onclick="runQuickPrompt('Cheer me up in witty J.A.R.V.I.S. British style because Persib Bandung just lost a match, and inspire me to bounce back stronger today!')" class="w-full text-left px-2.5 py-1.5 rounded bg-blue-950/80 hover:bg-blue-900/80 border border-blue-400/40 text-xs text-blue-200 flex items-center justify-between transition">
+              <span>💙 Persib Mood Booster</span>
+              <span class="font-mono-tech text-[10px] text-amber-300">BOOST →</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- CENTER PANEL: JARVIS CORE & VOICE STAGE -->
+      <section class="col-span-5 hud-panel p-4 flex flex-col justify-between min-h-0">
+        <!-- Core Top Bar -->
+        <div class="flex items-center justify-between border-b border-cyan-500/25 pb-2">
+          <div class="flex items-center gap-2">
+            <span class="font-mono-tech text-xs text-cyan-300">CORE STATE:</span>
+            <span id="core-state-badge" class="font-orbitron text-xs font-bold px-2.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300">STANDBY</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <label class="flex items-center gap-1.5 cursor-pointer font-mono-tech text-xs text-amber-300">
+              <input type="checkbox" id="mute-tts-checkbox" onchange="toggleMuteTTS()" class="accent-amber-400 w-3.5 h-3.5">
+              <span>MUTE</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer font-mono-tech text-xs text-cyan-200">
+              <input type="checkbox" id="handsfree-checkbox" onchange="toggleHandsFree()" class="accent-cyan-400 w-3.5 h-3.5">
+              <span>HANDS-FREE LOOP</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Telemetry Overlay & Arc Reactor -->
+        <div class="relative flex-1 flex flex-col items-center justify-center my-1">
+          <div class="w-full flex justify-between font-mono-tech text-[10px] text-cyan-400/75 px-1">
+            <div>
+              <div>SYS.NEURAL // ONLINE</div>
+              <div id="hud-pause-label">PAUSE BUFFER: 2.5s AUTO-SEND</div>
+            </div>
+            <div class="text-right">
+              <div id="hud-active-model">MODEL: GEMINI-3.8-FLASH</div>
+              <div id="hud-buffer-status">VOICE BUFFER: READY</div>
+            </div>
+          </div>
+
+          <!-- Arc Reactor Avatar -->
+          <div id="core-avatar" onclick="toggleVoiceListening()" class="core-wrapper my-2" title="Klik untuk mulai / berhenti bicara">
+            <div class="ring ring-outer"></div>
+            <div class="ring ring-mid"></div>
+            <div class="ring ring-inner"></div>
+            <div class="core-center">
+              <span class="font-orbitron font-black text-base tracking-widest text-white">J.A.R.V.I.S.</span>
+              <span id="core-subtext" class="font-mono-tech text-[9px] text-cyan-300 mt-1 tracking-wider">TAP TO SPEAK</span>
+            </div>
+          </div>
+
+          <!-- Live Speech Buffer Preview Bar -->
+          <div id="live-speech-bar" class="w-full min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-950/80 border border-cyan-500/25 flex items-center justify-between gap-2 mb-2">
+            <div class="font-mono-tech text-xs text-cyan-200 truncate">
+              <span class="text-amber-300 font-bold">MIC BUFFER:</span>
+              <span id="live-speech-preview" class="text-slate-300 italic">Waiting for voice or text input...</span>
+            </div>
+            <button type="button" id="btn-send-buffer-now" onclick="flushSpeechBufferNow()" class="hidden shrink-0 px-2.5 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono-tech text-[11px] font-bold transition">
+              SEND NOW ↵
+            </button>
+          </div>
+
+          <!-- Active Subtitle Box -->
+          <div class="w-full bg-slate-950/85 border border-cyan-500/30 rounded-xl p-3 text-center shadow-inner">
+            <p id="subtitle-en" class="text-sm font-medium text-white leading-relaxed selectable">
+              "Good evening, Pak Iman. Systems are online and ready for our English session. How may I assist you?"
+            </p>
+            <p id="subtitle-id" class="text-xs italic text-amber-300/90 mt-1.5 selectable">
+              "Selamat malam, Pak Iman. Sistem aktif dan siap untuk sesi Bahasa Inggris kita. Apa yang bisa saya bantu?"
+            </p>
+          </div>
+        </div>
+
+        <!-- Bottom Input Bar -->
+        <div class="flex items-center gap-2 pt-2 border-t border-cyan-500/25">
+          <button type="button" id="btn-speak" onclick="toggleVoiceListening()" class="px-3.5 py-2.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400 text-cyan-200 font-orbitron text-xs font-bold flex items-center gap-1.5 shrink-0 transition">
+            <span>🎙️</span><span id="btn-speak-label">SPEAK</span>
+          </button>
+          <input id="chat-input" type="text" placeholder="Type or speak in English (or ask in Indonesian)..." class="flex-1 bg-slate-950/90 border border-cyan-500/35 focus:border-cyan-400 rounded-lg px-3 py-2.5 text-xs text-white outline-none font-sans" />
+          <button type="button" onclick="submitTextInput()" class="px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-orbitron text-xs font-black shrink-0 transition">
+            SEND ➤
+          </button>
+        </div>
+      </section>
+
+      <!-- RIGHT PANEL: GRAMMAR COACH & TRANSCRIPT LOG -->
+      <section class="col-span-4 hud-panel p-3.5 flex flex-col gap-3 min-h-0">
+        <!-- Grammar Coach Card -->
+        <div class="bg-slate-950/75 border border-cyan-500/30 rounded-xl p-3 shrink-0">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-orbitron text-xs font-bold text-amber-300">🛡️ LIVE GRAMMAR &amp; FLUENCY COACH</span>
+            <span id="fluency-score" class="font-mono-tech text-xs font-bold px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300">FLUENCY: --/100</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-2.5">
+            <div id="fluency-bar" class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-500" style="width: 0%"></div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-cyan-500/20 rounded-lg p-2.5 mb-2">
+            <div class="font-mono-tech text-[10px] text-cyan-300 font-bold mb-0.5">✨ BETTER / NATIVE EXPRESSION:</div>
+            <p id="coach-native" class="text-xs text-white leading-relaxed selectable">
+              Speak or type a sentence in English to receive instant AI grammar &amp; fluency analysis.
+            </p>
+          </div>
+
+          <div class="bg-slate-900/90 border border-amber-500/20 rounded-lg p-2.5">
+            <div class="font-mono-tech text-[10px] text-amber-300 font-bold mb-0.5">📘 MENTOR NOTE (BAHASA INDONESIA):</div>
+            <p id="coach-note" class="text-xs text-slate-200 leading-relaxed selectable">
+              J.A.R.V.I.S. akan otomatis mengoreksi tata bahasa (grammar) dan memberikan saran kosakata yang lebih natural di sini.
+            </p>
+          </div>
+        </div>
+
+        <!-- Transcript Log -->
+        <div class="flex-1 flex flex-col min-h-0 bg-slate-950/60 border border-cyan-500/25 rounded-xl p-3">
+          <div class="flex items-center justify-between border-b border-cyan-500/20 pb-1.5 mb-2 shrink-0">
+            <span class="font-orbitron text-[11px] font-bold text-cyan-300">📡 NEURAL TRANSCRIPT LOG</span>
+            <button type="button" onclick="clearTranscriptLog()" class="font-mono-tech text-[10px] text-slate-400 hover:text-rose-400 transition">CLEAR LOG</button>
+          </div>
+          <div id="transcript-log" class="flex-1 overflow-y-auto flex flex-col gap-2.5 pr-1">
+            <div class="bg-cyan-950/35 border border-cyan-500/25 rounded-lg p-2.5">
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-orbitron text-[10px] font-bold text-cyan-300">J.A.R.V.I.S.</span>
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="speakText('Good evening, Pak Iman. Systems are online and ready for our English session. How may I assist you?')" class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 font-mono-tech text-[10px] hover:bg-cyan-500/35">🔊 Replay</button>
+                </div>
+              </div>
+              <p class="text-xs text-slate-100 leading-relaxed selectable">Good evening, Pak Iman. Systems are online and ready for our English session. How may I assist you?</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- CONFIGURATION MODAL (ONLY OPENS WHEN USER CLICKS GEAR BUTTON) -->
+  <div id="config-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm">
+    <div class="hud-panel w-full max-w-lg p-6 mx-4 bg-[#061526]">
+      <div class="flex items-center justify-between border-b border-cyan-500/30 pb-3 mb-4">
+        <div class="flex items-center gap-2">
+          <span class="text-amber-400 text-lg">⚙️</span>
+          <h2 class="font-orbitron font-bold text-base text-cyan-300 tracking-wider">J.A.R.V.I.S. CORE CONFIGURATION</h2>
+        </div>
+        <button type="button" onclick="closeConfigModal()" class="text-slate-400 hover:text-white text-xl leading-none px-2">✕</button>
+      </div>
+
+      <div class="flex flex-col gap-3.5">
+        <!-- Gemini API Key -->
+        <div>
+          <label class="block font-mono-tech text-xs text-cyan-300 font-bold mb-1.5">GEMINI API KEY (GOOGLE AI STUDIO):</label>
+          <input id="input-api-key" type="password" placeholder="Paste AIzaSy... here" class="w-full bg-slate-950 border border-cyan-500/40 focus:border-cyan-400 rounded-lg px-3.5 py-2.5 text-sm text-white font-mono-tech outline-none" />
+          <p class="text-[11px] text-slate-400 mt-1">Gratis dari <span class="text-cyan-300">aistudio.google.com</span>. Tersimpan lokal di browser/Lively PC kamu.</p>
+        </div>
+
+        <!-- Model AI Selection -->
+        <div>
+          <label class="block font-mono-tech text-xs text-cyan-300 font-bold mb-1.5">MODEL AI UTAMA (GEMINI ENGINE):</label>
+          <select id="select-ai-model" class="w-full bg-slate-950 border border-cyan-500/40 rounded-lg px-3 py-2.5 text-xs text-white font-mono-tech outline-none">
+            <option value="gemini-3.8-flash" selected>gemini-3.8-flash (Terbaru &amp; Direkomendasikan)</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Cadangan Cepat)</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash (Cadangan Stabil)</option>
+          </select>
+        </div>
+
+        <!-- Speech Pause Delay Setting -->
+        <div>
+          <label class="block font-mono-tech text-xs text-cyan-300 font-bold mb-1.5">JEDA TUNGGU SETELAH BERHENTI BICARA (AUTO-SEND DELAY):</label>
+          <select id="select-pause-delay" class="w-full bg-slate-950 border border-cyan-500/40 rounded-lg px-3 py-2.5 text-xs text-white font-mono-tech outline-none">
+            <option value="1800">1.8 Detik (Cepat)</option>
+            <option value="2500" selected>2.5 Detik (Seimbang — Direkomendasikan)</option>
+            <option value="3200">3.2 Detik (Santai — Cocok untuk kalimat panjang)</option>
+            <option value="4000">4.0 Detik (Ekstra Lama)</option>
+          </select>
+        </div>
+
+        <!-- Voice Selection -->
+        <div>
+          <label class="block font-mono-tech text-xs text-cyan-300 font-bold mb-1.5">PILIH SUARA J.A.R.V.I.S. (WINDOWS TTS):</label>
+          <select id="select-tts-voice" class="w-full bg-slate-950 border border-cyan-500/40 rounded-lg px-3 py-2.5 text-xs text-white font-mono-tech outline-none">
+            <option value="AUTO">Auto-Detect Best British/US Male Voice</option>
+          </select>
+        </div>
+
+        <!-- Auto Speak Checkbox -->
+        <label class="flex items-center justify-between bg-slate-950/80 border border-cyan-500/25 rounded-lg px-3.5 py-2.5 cursor-pointer">
+          <div>
+            <div class="text-xs font-bold text-white">Auto-Speak Responses</div>
+            <div class="text-[11px] text-slate-400">Otomatis ucapkan balasan J.A.R.V.I.S. dengan suara</div>
+          </div>
+          <input id="checkbox-auto-speak" type="checkbox" checked class="w-4 h-4 accent-cyan-400" />
+        </label>
+
+        <!-- Protocol Info Box -->
+        <div id="protocol-info-box" class="bg-slate-950/90 border border-cyan-500/25 rounded-lg px-3 py-2 text-[11px] text-slate-300">
+          Status protokol browser sedang diperiksa...
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center justify-end gap-2.5 pt-1">
+          <button type="button" onclick="testJarvisVoice()" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-cyan-500/40 text-cyan-200 font-mono-tech text-xs font-bold transition">
+            🔊 Test Voice
+          </button>
+          <button type="button" onclick="saveConfiguration()" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-orbitron text-xs font-black transition">
+            SAVE CONFIG
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. STATE & STORAGE (NEVER AUTO-OPENS MODAL)
+    // ==========================================
+    const STORAGE_KEY = 'jarvis_english_hud_v3_pak_iman';
+    let appState = {
+      apiKey: '',
+      preferredModel: 'gemini-3.8-flash',
+      accent: 'UK',
+      speed: 1.0,
+      pauseDelayMs: 2500,
+      selectedVoiceURI: 'AUTO',
+      autoSpeak: true,
+      muteTTS: false,
+      handsFree: false,
+      currentMode: 'Daily Small Talk',
+      xp: 0,
+      turns: 0,
+      manualScale: null,
+      history: []
+    };
+
+    // Microphone & Speech state
+    let wantListening = false;
+    let isRecognizing = false;
+    let isSpeaking = false;
+    let isProcessing = false;
+    let recognition = null;
+    let persistentMicStream = null;
+    let speechBuffer = '';
+    let interimBuffer = '';
+    let speechDebounceTimer = null;
+    let lastKeyTime = 0;
+    let lastKeyChar = '';
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState = { ...appState, ...parsed };
+          // Migrate old retired model if saved previously
+          if (!appState.preferredModel || appState.preferredModel.includes('2.0')) {
+            appState.preferredModel = 'gemini-3.8-flash';
+          }
+        }
+      } catch (e) {
+        console.warn('Storage read warning:', e);
+      }
+      syncUIWithState();
+      checkProtocolStatus();
+    }
+
+    function persistState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.warn('Storage write warning:', e);
+      }
+    }
+
+    function syncUIWithState() {
+      document.getElementById('input-api-key').value = appState.apiKey || '';
+      document.getElementById('select-ai-model').value = appState.preferredModel || 'gemini-3.8-flash';
+      document.getElementById('select-pause-delay').value = String(appState.pauseDelayMs || 2500);
+      document.getElementById('checkbox-auto-speak').checked = appState.autoSpeak !== false;
+      document.getElementById('mute-tts-checkbox').checked = !!appState.muteTTS;
+      document.getElementById('handsfree-checkbox').checked = !!appState.handsFree;
+      document.getElementById('voice-speed').value = String(appState.speed || 1.0);
+      document.getElementById('hud-mode-label').textContent = appState.currentMode.toUpperCase();
+      document.getElementById('hud-pause-label').textContent = 'PAUSE BUFFER: ' + ((appState.pauseDelayMs || 2500) / 1000).toFixed(1) + 's AUTO-SEND';
+      document.getElementById('hud-active-model').textContent = `MODEL: ${(appState.preferredModel || 'gemini-3.8-flash').toUpperCase()}`;
+      updateAccentButtons();
+      updateProgressHUD();
+    }
+
+    function checkProtocolStatus() {
+      const isFile = window.location.protocol === 'file:';
+      const statusEl = document.getElementById('hud-mic-perm-status');
+      const infoBox = document.getElementById('protocol-info-box');
+      if (isFile) {
+        if (statusEl) {
+          statusEl.textContent = 'PROTO: FILE:// (SESSION MIC LOCK)';
+          statusEl.className = 'text-amber-300';
+        }
+        if (infoBox) {
+          infoBox.innerHTML = '<span class="text-amber-300 font-bold">Info Mikrofon:</span> Kamu membuka file lokal (<code>file://</code>). Aplikasi ini sudah mengunci stream mikrofon selama tab terbuka agar tidak minta izin tiap giliran bicara. Jika ingin izin tersimpan permanen setelah browser ditutup, upload file ini ke <b>Netlify Drop</b> (<code>https://</code>) atau <b>Live Server</b>.';
+        }
+      } else {
+        if (statusEl) {
+          statusEl.textContent = 'PROTO: SECURE (PERM PERSISTENT)';
+          statusEl.className = 'text-emerald-400';
+        }
+        if (infoBox) {
+          infoBox.innerHTML = '<span class="text-emerald-400 font-bold">Protokol Aman Aktif:</span> Izin mikrofon dapat disimpan permanen oleh browser pada alamat ini.';
+        }
+      }
+    }
+
+    // ==========================================
+    // 2. TOAST & MODAL CONTROLS
+    // ==========================================
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      el.className = 'hud-toast';
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
+    }
+
+    function openConfigModal() {
+      populateVoiceList();
+      document.getElementById('input-api-key').value = appState.apiKey || '';
+      document.getElementById('select-ai-model').value = appState.preferredModel || 'gemini-3.8-flash';
+      document.getElementById('select-pause-delay').value = String(appState.pauseDelayMs || 2500);
+      document.getElementById('checkbox-auto-speak').checked = appState.autoSpeak !== false;
+      const modal = document.getElementById('config-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfigModal() {
+      const modal = document.getElementById('config-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveConfiguration() {
+      const rawKey = document.getElementById('input-api-key').value || '';
+      appState.apiKey = rawKey.trim();
+      appState.preferredModel = document.getElementById('select-ai-model').value || 'gemini-3.8-flash';
+      appState.pauseDelayMs = parseInt(document.getElementById('select-pause-delay').value, 10) || 2500;
+      appState.selectedVoiceURI = document.getElementById('select-tts-voice').value || 'AUTO';
+      appState.autoSpeak = document.getElementById('checkbox-auto-speak').checked;
+      persistState();
+      syncUIWithState();
+      closeConfigModal();
+      showToast(`Config saved! Model: ${appState.preferredModel}`);
+    }
+
+    // ==========================================
+    // 3. CLOCK, AUTO-FIT SCALER & ANTI-DOUBLE TYPE
+    // ==========================================
+    function updateClock() {
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      document.getElementById('hud-clock').textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} WIB`;
+      const options = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' };
+      document.getElementById('hud-date').textContent = now.toLocaleDateString('en-US', options).toUpperCase();
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function applyAutoScale() {
+      const scaler = document.getElementById('hud-scaler');
+      if (!scaler) return;
+      if (appState.manualScale) {
+        scaler.style.transform = `scale(${appState.manualScale})`;
+        return;
+      }
+      const scaleX = window.innerWidth / 1560;
+      const scaleY = window.innerHeight / 850;
+      const scale = Math.min(scaleX, scaleY);
+      scaler.style.transform = `scale(${scale})`;
+    }
+
+    function adjustScale(delta) {
+      if (delta === 0) {
+        appState.manualScale = null;
+        persistState();
+        applyAutoScale();
+        showToast('HUD Scale: Auto-Fit');
+        return;
+      }
+      const current = appState.manualScale || Math.min(window.innerWidth / 1560, window.innerHeight / 850);
+      appState.manualScale = Math.max(0.55, Math.min(1.45, +(current + delta).toFixed(2)));
+      persistState();
+      applyAutoScale();
+      showToast(`HUD Scale: ${Math.round(appState.manualScale * 100)}%`);
+    }
+    window.addEventListener('resize', applyAutoScale);
+
+    // Anti-double typing guard for Lively Wallpaper Keyboard mode
+    document.addEventListener('keydown', (e) => {
+      const active = document.activeElement;
+      if (!active || (active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA')) return;
+      const now = performance.now();
+      if (e.key.length === 1 && e.key === lastKeyChar && (now - lastKeyTime) < 45) {
+        e.preventDefault();
+        return;
+      }
+      lastKeyChar = e.key;
+      lastKeyTime = now;
+
+      if (e.key === 'Enter' && active.id === 'chat-input') {
+        e.preventDefault();
+        submitTextInput();
+      }
+    }, true);
+
+    // ==========================================
+    // 4. CORE VISUAL STATE & VOICE ENGINE (TTS)
+    // ==========================================
+    function setCoreState(state) {
+      const avatar = document.getElementById('core-avatar');
+      const badge = document.getElementById('core-state-badge');
+      const subtext = document.getElementById('core-subtext');
+      avatar.classList.remove('state-listening', 'state-thinking', 'state-speaking');
+
+      if (state === 'LISTENING') {
+        avatar.classList.add('state-listening');
+        badge.textContent = 'LISTENING...';
+        badge.className = 'font-orbitron text-xs font-bold px-2.5 py-0.5 rounded bg-rose-500/25 border border-rose-400 text-rose-300';
+        subtext.textContent = 'LISTENING...';
+      } else if (state === 'THINKING') {
+        avatar.classList.add('state-thinking');
+        badge.textContent = 'PROCESSING';
+        badge.className = 'font-orbitron text-xs font-bold px-2.5 py-0.5 rounded bg-amber-500/25 border border-amber-400 text-amber-300';
+        subtext.textContent = 'ANALYZING...';
+      } else if (state === 'SPEAKING') {
+        avatar.classList.add('state-speaking');
+        badge.textContent = 'SPEAKING';
+        badge.className = 'font-orbitron text-xs font-bold px-2.5 py-0.5 rounded bg-amber-500/25 border border-amber-400 text-amber-300';
+        subtext.textContent = 'SPEAKING';
+      } else {
+        badge.textContent = 'STANDBY';
+        badge.className = 'font-orbitron text-xs font-bold px-2.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300';
+        subtext.textContent = 'TAP TO SPEAK';
+      }
+    }
+
+    function populateVoiceList() {
+      if (!('speechSynthesis' in window)) return;
+      const voices = window.speechSynthesis.getVoices();
+      const select = document.getElementById('select-tts-voice');
+      if (!select) return;
+      const currentVal = appState.selectedVoiceURI || 'AUTO';
+      select.innerHTML = '<option value="AUTO">Auto-Detect Best British/US Male Voice</option>';
+      voices.filter(v => v.lang.startsWith('en')).forEach(v => {
+        const opt = document.createElement('option');
+        opt.value = v.voiceURI;
+        opt.textContent = `${v.name} (${v.lang})`;
+        select.appendChild(opt);
+      });
+      select.value = currentVal;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = populateVoiceList;
+    }
+
+    function pickBestVoice() {
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices.length) return null;
+      if (appState.selectedVoiceURI && appState.selectedVoiceURI !== 'AUTO') {
+        const exact = voices.find(v => v.voiceURI === appState.selectedVoiceURI);
+        if (exact) return exact;
+      }
+      const targetLang = appState.accent === 'UK' ? 'en-GB' : 'en-US';
+      const preferredNames = appState.accent === 'UK'
+        ? ['Ryan', 'George', 'Daniel', 'Arthur', 'Google UK English Male', 'Male']
+        : ['Guy', 'Christopher', 'Andrew', 'David', 'Mark', 'Google US English', 'Male'];
+
+      for (const name of preferredNames) {
+        const found = voices.find(v => v.lang.includes(targetLang) && v.name.includes(name));
+        if (found) return found;
+      }
+      return voices.find(v => v.lang.includes(targetLang)) || voices.find(v => v.lang.startsWith('en')) || voices[0];
+    }
+
+    function speakText(text, onCompleteCallback) {
+      if (!text || appState.muteTTS || !('speechSynthesis' in window)) {
+        if (typeof onCompleteCallback === 'function') onCompleteCallback();
+        return;
+      }
+      // Pause recognition without releasing persistentMicStream
+      pauseRecognitionTemporarily();
+      window.speechSynthesis.cancel();
+
+      const utter = new SpeechSynthesisUtterance(text);
+      const chosenVoice = pickBestVoice();
+      if (chosenVoice) utter.voice = chosenVoice;
+      utter.lang = appState.accent === 'UK' ? 'en-GB' : 'en-US';
+      utter.rate = appState.speed || 1.0;
+      utter.pitch = 0.96;
+
+      utter.onstart = () => {
+        isSpeaking = true;
+        setCoreState('SPEAKING');
+      };
+      utter.onend = () => {
+        isSpeaking = false;
+        setCoreState('STANDBY');
+        if (typeof onCompleteCallback === 'function') {
+          onCompleteCallback();
+        } else if (appState.handsFree && !isProcessing) {
+          setTimeout(() => startVoiceListening(), 350);
+        }
+      };
+      utter.onerror = () => {
+        isSpeaking = false;
+        setCoreState('STANDBY');
+        if (typeof onCompleteCallback === 'function') onCompleteCallback();
+      };
+
+      window.speechSynthesis.speak(utter);
+    }
+
+    function testJarvisVoice() {
+      const sample = appState.accent === 'UK'
+        ? 'All systems operational, Pak Iman. British vocal matrix calibrated and ready.'
+        : 'All systems operational, Pak Iman. American vocal matrix calibrated and ready.';
+      speakText(sample);
+    }
+
+    function setAccent(acc) {
+      appState.accent = acc;
+      persistState();
+      updateAccentButtons();
+      if (recognition) {
+        recognition.lang = acc === 'UK' ? 'en-GB' : 'en-US';
+      }
+      showToast(`Voice Accent: ${acc}`);
+    }
+
+    function updateAccentButtons() {
+      const uk = document.getElementById('btn-accent-uk');
+      const us = document.getElementById('btn-accent-us');
+      if (appState.accent === 'UK') {
+        uk.className = 'px-2.5 py-1 rounded bg-cyan-500 text-slate-950 font-bold transition';
+        us.className = 'px-2.5 py-1 rounded text-cyan-300 hover:text-white transition';
+      } else {
+        us.className = 'px-2.5 py-1 rounded bg-cyan-500 text-slate-950 font-bold transition';
+        uk.className = 'px-2.5 py-1 rounded text-cyan-300 hover:text-white transition';
+      }
+    }
+
+    function updateVoiceSpeed() {
+      appState.speed = parseFloat(document.getElementById('voice-speed').value) || 1.0;
+      persistState();
+      showToast(`Speech Speed: ${appState.speed}x`);
+    }
+
+    function toggleMuteTTS() {
+      appState.muteTTS = document.getElementById('mute-tts-checkbox').checked;
+      if (appState.muteTTS && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        isSpeaking = false;
+        setCoreState(wantListening ? 'LISTENING' : 'STANDBY');
+      }
+      persistState();
+      showToast(appState.muteTTS ? 'Voice Output Muted' : 'Voice Output Enabled');
+    }
+
+    function toggleHandsFree() {
+      appState.handsFree = document.getElementById('handsfree-checkbox').checked;
+      persistState();
+      showToast(appState.handsFree ? 'Hands-Free Loop: ON' : 'Hands-Free Loop: OFF');
+      if (appState.handsFree && !wantListening && !isSpeaking && !isProcessing) {
+        startVoiceListening();
+      }
+    }
+
+    // ==========================================
+    // 5. PERSISTENT MIC STREAM & SPEECH RECOGNITION
+    // ==========================================
+    async function ensurePersistentMicStream() {
+      if (persistentMicStream && persistentMicStream.active) {
+        return true;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return true; // Fallback to SpeechRecognition directly
+      }
+      try {
+        persistentMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        document.getElementById('hud-mic-perm-status').textContent = 'MIC STREAM: LOCKED & ACTIVE';
+        document.getElementById('hud-mic-perm-status').className = 'text-emerald-400';
+        return true;
+      } catch (err) {
+        showToast('Izin mikrofon ditolak browser. Klik ikon gembok/mikrofon di kiri atas.');
+        return false;
+      }
+    }
+
+    function releasePersistentMicStream() {
+      if (persistentMicStream) {
+        try {
+          persistentMicStream.getTracks().forEach(track => track.stop());
+        } catch (_) {}
+        persistentMicStream = null;
+      }
+      checkProtocolStatus();
+    }
+
+    function initSpeechRecognition() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return null;
+
+      const rec = new SpeechRec();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = appState.accent === 'UK' ? 'en-GB' : 'en-US';
+
+      rec.onstart = () => {
+        isRecognizing = true;
+        if (wantListening && !isSpeaking && !isProcessing) {
+          setCoreState('LISTENING');
+          document.getElementById('btn-speak-label').textContent = 'STOP';
+          document.getElementById('hud-buffer-status').textContent = 'VOICE BUFFER: LISTENING';
+        }
+      };
+
+      rec.onresult = (event) => {
+        if (!wantListening || isSpeaking || isProcessing) return;
+
+        let newFinal = '';
+        let currentInterim = '';
+
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            newFinal += piece + ' ';
+          } else {
+            currentInterim += piece;
+          }
+        }
+
+        if (newFinal.trim()) {
+          speechBuffer = (speechBuffer + ' ' + newFinal.trim()).trim();
+        }
+        interimBuffer = currentInterim.trim();
+
+        const combinedPreview = (speechBuffer + ' ' + interimBuffer).trim();
+        updateSpeechPreview(combinedPreview);
+
+        if (combinedPreview) {
+          scheduleSpeechFlush();
+        }
+      };
+
+      rec.onerror = (event) => {
+        if (event.error === 'no-speech' || event.error === 'aborted') return;
+        if (event.error === 'not-allowed') {
+          showToast('Mic permission blocked by browser. Check top-left address bar.');
+          wantListening = false;
+          isRecognizing = false;
+          releasePersistentMicStream();
+          setCoreState('STANDBY');
+          document.getElementById('btn-speak-label').textContent = 'SPEAK';
+        }
+      };
+
+      rec.onend = () => {
+        isRecognizing = false;
+        if (wantListening && !isSpeaking && !isProcessing) {
+          setTimeout(() => {
+            if (wantListening && !isRecognizing && !isSpeaking && !isProcessing) {
+              try {
+                rec.lang = appState.accent === 'UK' ? 'en-GB' : 'en-US';
+                rec.start();
+              } catch (_) {}
+            }
+          }, 120);
+        } else {
+          document.getElementById('btn-speak-label').textContent = 'SPEAK';
+          if (!isProcessing && !isSpeaking) setCoreState('STANDBY');
+        }
+      };
+
+      return rec;
+    }
+
+    function updateSpeechPreview(text) {
+      const previewEl = document.getElementById('live-speech-preview');
+      const sendNowBtn = document.getElementById('btn-send-buffer-now');
+      if (text) {
+        previewEl.textContent = text;
+        previewEl.className = 'text-cyan-100 font-medium';
+        sendNowBtn.classList.remove('hidden');
+      } else {
+        previewEl.textContent = 'Waiting for voice or text input...';
+        previewEl.className = 'text-slate-300 italic';
+        sendNowBtn.classList.add('hidden');
+      }
+    }
+
+    function scheduleSpeechFlush() {
+      if (speechDebounceTimer) clearTimeout(speechDebounceTimer);
+      const waitMs = appState.pauseDelayMs || 2500;
+      document.getElementById('hud-buffer-status').textContent = `WAITING ${(waitMs / 1000).toFixed(1)}s PAUSE...`;
+
+      speechDebounceTimer = setTimeout(() => {
+        flushSpeechBufferNow();
+      }, waitMs);
+    }
+
+    function flushSpeechBufferNow() {
+      if (speechDebounceTimer) {
+        clearTimeout(speechDebounceTimer);
+        speechDebounceTimer = null;
+      }
+      const messageToSend = (speechBuffer || interimBuffer).trim();
+      speechBuffer = '';
+      interimBuffer = '';
+      updateSpeechPreview('');
+      document.getElementById('hud-buffer-status').textContent = 'VOICE BUFFER: READY';
+
+      if (!messageToSend) return;
+
+      // Pause recognition during AI processing/speaking while keeping persistentMicStream alive
+      pauseRecognitionTemporarily();
+      sendMessageToJarvis(messageToSend);
+    }
+
+    function pauseRecognitionTemporarily() {
+      wantListening = false;
+      if (speechDebounceTimer) {
+        clearTimeout(speechDebounceTimer);
+        speechDebounceTimer = null;
+      }
+      if (recognition && isRecognizing) {
+        try { recognition.stop(); } catch (_) {}
+      }
+      document.getElementById('btn-speak-label').textContent = 'SPEAK';
+    }
+
+    function stopListeningCompletely() {
+      pauseRecognitionTemporarily();
+      releasePersistentMicStream();
+      setCoreState('STANDBY');
+    }
+
+    async function startVoiceListening() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      isSpeaking = false;
+
+      const micOk = await ensurePersistentMicStream();
+      if (!micOk) return;
+
+      if (!recognition) {
+        recognition = initSpeechRecognition();
+      }
+      if (!recognition) {
+        showToast('Speech Recognition not supported in this browser.');
+        return;
+      }
+
+      recognition.lang = appState.accent === 'UK' ? 'en-GB' : 'en-US';
+      wantListening = true;
+      setCoreState('LISTENING');
+      document.getElementById('btn-speak-label').textContent = 'STOP';
+      document.getElementById('hud-buffer-status').textContent = 'VOICE BUFFER: LISTENING';
+
+      if (!isRecognizing) {
+        try {
+          recognition.start();
+        } catch (_) {}
+      }
+    }
+
+    function toggleVoiceListening() {
+      if (wantListening || isRecognizing) {
+        if ((speechBuffer || interimBuffer).trim()) {
+          flushSpeechBufferNow();
+        } else {
+          stopListeningCompletely();
+          showToast('Microphone stopped');
+        }
+      } else {
+        startVoiceListening();
+      }
+    }
+
+    // ==========================================
+    // 6. PROTOCOLS & GEMINI AI INTEGRATION
+    // ==========================================
+    function selectProtocol(modeName, cardEl) {
+      appState.currentMode = modeName;
+      persistState();
+      document.getElementById('hud-mode-label').textContent = modeName.toUpperCase();
+      document.querySelectorAll('.protocol-card').forEach(el => el.classList.remove('active'));
+      if (cardEl) cardEl.classList.add('active');
+      showToast(`Protocol Switched: ${modeName}`);
+    }
+
+    function runQuickPrompt(promptText) {
+      sendMessageToJarvis(promptText, true);
+    }
+
+    function submitTextInput() {
+      const input = document.getElementById('chat-input');
+      const text = (input.value || '').trim();
+      if (!text) return;
+      input.value = '';
+      sendMessageToJarvis(text);
+    }
+
+    function buildCleanContents(newUserText) {
+      const cleaned = [];
+      for (const item of appState.history) {
+        if (!item || !item.role || !item.parts || !item.parts[0]?.text) continue;
+        if (cleaned.length > 0 && cleaned[cleaned.length - 1].role === item.role) {
+          cleaned[cleaned.length - 1] = item;
+        } else {
+          cleaned.push(item);
+        }
+      }
+      if (cleaned.length > 0 && cleaned[0].role !== 'user') {
+        cleaned.shift();
+      }
+      if (cleaned.length > 0 && cleaned[cleaned.length - 1].role === 'user') {
+        cleaned.pop();
+      }
+      const recent = cleaned.slice(-8);
+      recent.push({ role: 'user', parts: [{ text: newUserText }] });
+      return recent;
+    }
+
+    async function sendMessageToJarvis(userText, isQuickProtocol = false) {
+      if (isProcessing) return;
+
+      const apiKey = (appState.apiKey || '').trim();
+      if (!apiKey) {
+        appendLogBubble('SYSTEM ALERT', 'API Key belum diisi. Silakan klik tombol "⚙️ API & Voice" di pojok kanan atas untuk memasukkan Gemini API Key.', false);
+        showToast('API Key belum diisi — klik ⚙️ API & Voice');
+        return;
+      }
+
+      isProcessing = true;
+      setCoreState('THINKING');
+
+      if (!isQuickProtocol) {
+        appendLogBubble('PAK IMAN', userText, true);
+      }
+
+      const systemPrompt = `You are J.A.R.V.I.S., Tony Stark's witty, intelligent, supportive British AI assistant, acting as an English speaking & grammar coach for Pak Iman (an educator in Cimahi, West Java, Indonesia).
+Current Training Protocol: ${appState.currentMode}.
+Rules:
+1. Respond concisely (2-3 natural spoken sentences) in English matching J.A.R.V.I.S.'s polite, sharp, encouraging tone (address him as "Pak Iman" or "sir" occasionally).
+2. Analyze Pak Iman's English input for grammar, natural phrasing, and fluency. If he wrote in Indonesian or asked a quick protocol, still reply in natural English and give a helpful English expression in "better_english".
+3. Return STRICT JSON only (no markdown fences) with this exact schema:
+{
+  "reply_en": "Your spoken English response",
+  "reply_id": "Natural Indonesian translation of reply_en",
+  "fluency_score": 88,
+  "better_english": "Corrected or more native-sounding version of what the user said",
+  "mentor_note_id": "Brief, encouraging grammar & vocabulary tip in Bahasa Indonesia"
+}`;
+
+      const contentsPayload = buildCleanContents(userText);
+
+      const primary = appState.preferredModel || 'gemini-3.8-flash';
+      const fallbackPool = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+      const models = [primary, ...fallbackPool.filter(m => m !== primary)];
+
+      let responseData = null;
+      let lastErrorMsg = '';
+
+      for (const modelName of models) {
+        try {
+          document.getElementById('hud-active-model').textContent = `MODEL: ${modelName.toUpperCase()}`;
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents: contentsPayload,
+              generationConfig: {
+                temperature: 0.7,
+                responseMimeType: 'application/json'
+              }
+            })
+          });
+
+          const json = await res.json();
+          if (!res.ok) {
+            lastErrorMsg = json?.error?.message || `HTTP ${res.status}`;
+            continue;
+          }
+
+          const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const cleanJson = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+          responseData = JSON.parse(cleanJson);
+          break;
+        } catch (err) {
+          lastErrorMsg = err.message || 'Network or JSON parse error';
+        }
+      }
+
+      isProcessing = false;
+
+      if (!responseData) {
+        setCoreState('STANDBY');
+        appendLogBubble('J.A.R.V.I.S. DIAGNOSTIC', `Gagal memproses respons AI: ${lastErrorMsg}. Cek koneksi atau API Key di ⚙️ API & Voice.`, false);
+        return;
+      }
+
+      const replyEn = responseData.reply_en || 'I am right here, Pak Iman. Could you repeat that?';
+      const replyId = responseData.reply_id || '';
+      const score = Math.max(10, Math.min(100, Number(responseData.fluency_score) || 85));
+      const betterEn = responseData.better_english || userText;
+      const mentorNote = responseData.mentor_note_id || 'Bagus sekali! Terus pertahankan kelancaran berbicara.';
+
+      // Save alternating history only after successful AI response
+      appState.history = [...contentsPayload, { role: 'model', parts: [{ text: replyEn }] }].slice(-10);
+      appState.turns += 1;
+      appState.xp += 15;
+      persistState();
+      updateProgressHUD();
+
+      document.getElementById('subtitle-en').textContent = `"${replyEn}"`;
+      document.getElementById('subtitle-id').textContent = replyId ? `"${replyId}"` : '';
+
+      document.getElementById('fluency-score').textContent = `FLUENCY: ${score}/100`;
+      document.getElementById('fluency-bar').style.width = `${score}%`;
+      document.getElementById('coach-native').textContent = betterEn;
+      document.getElementById('coach-note').textContent = mentorNote;
+
+      appendLogBubble('J.A.R.V.I.S.', replyEn, false, replyId);
+
+      if (appState.autoSpeak && !appState.muteTTS) {
+        speakText(replyEn, () => {
+          if (appState.handsFree) {
+            setTimeout(() => startVoiceListening(), 350);
+          }
+        });
+      } else {
+        setCoreState('STANDBY');
+        if (appState.handsFree) {
+          setTimeout(() => startVoiceListening(), 350);
+        }
+      }
+    }
+
+    function appendLogBubble(sender, textEn, isUser, textId = '') {
+      const log = document.getElementById('transcript-log');
+      const card = document.createElement('div');
+      card.className = isUser
+        ? 'bg-slate-900/90 border border-amber-500/30 rounded-lg p-2.5 ml-4'
+        : 'bg-cyan-950/35 border border-cyan-500/25 rounded-lg p-2.5 mr-2';
+
+      const headerRow = document.createElement('div');
+      headerRow.className = 'flex items-center justify-between mb-1';
+
+      const senderSpan = document.createElement('span');
+      senderSpan.className = `font-orbitron text-[10px] font-bold ${isUser ? 'text-amber-300' : 'text-cyan-300'}`;
+      senderSpan.textContent = sender;
+      headerRow.appendChild(senderSpan);
+
+      let idParagraph = null;
+      if (textId) {
+        idParagraph = document.createElement('p');
+        idParagraph.className = 'hidden text-[11px] italic text-amber-300/90 mt-1.5 pt-1 border-t border-cyan-500/15 selectable';
+        idParagraph.textContent = textId;
+      }
+
+      if (!isUser) {
+        const btnGroup = document.createElement('div');
+        btnGroup.className = 'flex items-center gap-1';
+
+        const replayBtn = document.createElement('button');
+        replayBtn.type = 'button';
+        replayBtn.className = 'px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 font-mono-tech text-[10px] hover:bg-cyan-500/35';
+        replayBtn.textContent = '🔊 Replay';
+        replayBtn.addEventListener('click', () => speakText(textEn));
+        btnGroup.appendChild(replayBtn);
+
+        if (idParagraph) {
+          const idBtn = document.createElement('button');
+          idBtn.type = 'button';
+          idBtn.className = 'px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono-tech text-[10px] hover:bg-amber-500/35';
+          idBtn.textContent = 'ID';
+          idBtn.addEventListener('click', () => idParagraph.classList.toggle('hidden'));
+          btnGroup.appendChild(idBtn);
+        }
+
+        headerRow.appendChild(btnGroup);
+      }
+
+      const enParagraph = document.createElement('p');
+      enParagraph.className = 'text-xs text-slate-100 leading-relaxed selectable';
+      enParagraph.textContent = textEn;
+
+      card.appendChild(headerRow);
+      card.appendChild(enParagraph);
+      if (idParagraph) card.appendChild(idParagraph);
+
+      log.appendChild(card);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function clearTranscriptLog() {
+      const log = document.getElementById('transcript-log');
+      log.innerHTML = '';
+      appState.history = [];
+      persistState();
+      showToast('Transcript log cleared');
+    }
+
+    function updateProgressHUD() {
+      const level = Math.floor(appState.xp / 100) + 1;
+      document.getElementById('hud-level').textContent = `LVL ${level} • ${appState.xp} XP`;
+      document.getElementById('hud-turns').textContent = `SESSION: ${appState.turns} TURNS`;
+    }
+
+    function exportBackupData() {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `jarvis-hud-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON exported!');
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      applyAutoScale();
+      populateVoiceList();
+    });
+  </script>
+</body>
+</html>
